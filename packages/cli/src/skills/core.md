@@ -172,11 +172,13 @@ sunat-cli schema declaraciones
 ```
 
 `declaraciones list` opens SOL's "Consulta de declaraciones juradas y pagos"
-(menu `12.1.1.1.4`) in the local SOL session and lists every declaration and
-NPS payment presented in a date range: 0621, 0601 PLAME, 0710, 1663. SUNAT caps
-the window at six months; the default is the last 90 days. `--formulario` and
-`--periodo` filter locally. Rows are `declaracion` (link to a constancia) or
-`pago` (boleta 1663, with the `numPresentacion` it settles).
+(menu `12.1.1.1.4`) in the local SOL session and lists the declarations and
+NPS payments SUNAT returns for a date range: 0621, 0601 PLAME, 0710, 1663.
+SUNAT answers with one results page per query, so a range with more rows than a
+page comes back partial: only a narrower date range reaches later pages, because
+`--formulario` and `--periodo` filter the page that already came back. SUNAT caps
+the window at six months; the default is the last 90 days. Rows are `declaracion` (link to a constancia) or `pago`
+(boleta 1663, with the `numPresentacion` it settles).
 
 `declaraciones constancia` downloads the constancia de presentación PDF for a
 número de orden. `--formulario` is required because SUNAT keys the constancia
