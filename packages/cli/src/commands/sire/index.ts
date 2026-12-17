@@ -19,11 +19,50 @@ import {
 	sireCredentials,
 	sireUpload,
 } from "../../sunat-rest/sire.ts";
+import { TusUnknownOutcomeError } from "../../sunat-rest/tus.ts";
 import { emitNextSteps } from "../../utils/next-steps.ts";
 import { isHumanFormat, output, outputError } from "../../utils/output.ts";
 import { bold, dim, muted, padVisible, visibleWidth, warn } from "../../utils/style.ts";
 
 type Format = "json" | "table" | "auto";
+
+/**
+ * A lost final acknowledgement is not a failure yet: SUNAT may already hold the
+ * whole file. Report only safe correlation fields, never the bearer token or the
+ * raw upload URL, and tell the operator to check the ticket before retrying.
+ */
+function outputUnknownOutcome(err: TusUnknownOutcomeError, format: Format): void {
+	const hint = [
+		err.ticket ? `SUNAT ticket ${err.ticket}` : undefined,
+		err.uploadRef ? `upload ref ${err.uploadRef}` : undefined,
+		`${err.uploadedBytes} of ${err.totalBytes} bytes acknowledged`,
+		"Check the ticket before retrying; a second upload can duplicate the filing.",
+	]
+		.filter(Boolean)
+		.join(" · ");
+	if (format === "json") {
+		console.error(
+			JSON.stringify(
+				{
+					success: false,
+					error: err.message,
+					code: err.code,
+					outcome: err.outcome,
+					...(err.status === undefined ? {} : { httpStatus: err.status }),
+					uploadedBytes: err.uploadedBytes,
+					totalBytes: err.totalBytes,
+					uploadRef: err.uploadRef ?? null,
+					numTicket: err.ticket ?? null,
+					hint,
+				},
+				null,
+				2,
+			),
+		);
+		process.exit(1);
+	}
+	outputError(err.message, format, { code: err.code, hint });
+}
 
 function getFormat(cmd: Command): Format {
 	let parent: Command | null = cmd;
@@ -286,6 +325,12 @@ function bookCommand(libroAlias: "ventas" | "compras", codLibro: CodLibro): Comm
 		.option("--wait", "After upload, poll the resulting ticket until completed/error")
 		.option("--timeout <ms>", "Polling timeout (default 300000 = 5min)", "300000")
 		.option("--chunk-size <bytes>", "TUS chunk size (default 8388608 = 8MB)", "8388608")
+		.option("--upload-attempts <n>", "Maximum attempts per TUS chunk (including the first attempt)", "3")
+		.option(
+			"--upload-timeout <ms>",
+			"Total TUS upload timeout, including retries (separate from ticket polling)",
+			"600000",
+		)
 		.action(async (opts, cmd) => uploadAction(cmd, opts, "reemplazoPropuesta"));
 
 	sub
@@ -302,6 +347,12 @@ function bookCommand(libroAlias: "ventas" | "compras", codLibro: CodLibro): Comm
 		.option("--wait")
 		.option("--timeout <ms>", "Polling timeout", "300000")
 		.option("--chunk-size <bytes>", "TUS chunk size", "8388608")
+		.option("--upload-attempts <n>", "Maximum attempts per TUS chunk (including the first attempt)", "3")
+		.option(
+			"--upload-timeout <ms>",
+			"Total TUS upload timeout, including retries (separate from ticket polling)",
+			"600000",
+		)
 		.action(async (opts, cmd) => {
 			const tipoMap: Record<string, SireUploadKind> = {
 				propuesta: "importarPropuestaCp",
@@ -327,6 +378,8 @@ function bookCommand(libroAlias: "ventas" | "compras", codLibro: CodLibro): Comm
 			wait?: boolean;
 			timeout: string;
 			chunkSize: string;
+			uploadAttempts: string;
+			uploadTimeout: string;
 		},
 		kind: SireUploadKind,
 	): Promise<void> {
@@ -363,8 +416,11 @@ function bookCommand(libroAlias: "ventas" | "compras", codLibro: CodLibro): Comm
 					perTributario: opts.periodo,
 					filename,
 					data,
-					chunkSize: Number.parseInt(opts.chunkSize, 10),
-					onProgress: (uploaded, total) => {
+					chunkSize: Number(opts.chunkSize),
+					maxAttempts: Number(opts.uploadAttempts),
+					uploadTimeoutMs: Number(opts.uploadTimeout),
+					onProgress: (uploaded, total, hint) => {
+						if (format !== "json" && hint) process.stderr.write(`\n  ${hint}\n`);
 						const now = Date.now();
 						if (format !== "json" && now - lastLog > 1000) {
 							const pct = Math.round((uploaded / total) * 100);
@@ -417,7 +473,11 @@ function bookCommand(libroAlias: "ventas" | "compras", codLibro: CodLibro): Comm
 				},
 			});
 		} catch (err) {
-			outputError(err instanceof Error ? err.message : String(err), format);
+			if (err instanceof TusUnknownOutcomeError) {
+				outputUnknownOutcome(err, format);
+				return;
+			}
+			outputError(err instanceof Error ? err : String(err), format);
 		}
 	}
 

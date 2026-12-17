@@ -10,8 +10,10 @@ import {
 	listarPeriodos,
 	pollTicket,
 	sireCredentials,
+	sireUpload,
 } from "../../src/sunat-rest/sire.ts";
 import { clearTokenCache } from "../../src/sunat-rest/oauth.ts";
+import { TusUnknownOutcomeError } from "../../src/sunat-rest/tus.ts";
 
 const ORIGINAL_FETCH = global.fetch;
 
@@ -262,5 +264,44 @@ describe("pollTicket", () => {
 		});
 		const result = await pollTicket({ creds, numTicket: "T1", perTributario: "202404", initialDelayMs: 1, maxDelayMs: 1, timeoutMs: 50 });
 		expect(result.state).toBe("still-processing");
+	});
+});
+
+describe("sireUpload unknown outcome", () => {
+	test("surfaces a typed unknown outcome with safe context and no secrets", async () => {
+		mockFetch(async (url, init) => {
+			if (url.includes("token")) return new Response(JSON.stringify({ access_token: "synthetic-token", expires_in: 3600 }), { status: 200 });
+			if (init?.method === "POST") return new Response(null, { status: 201, headers: { Location: "/upload/2024010000001234" } });
+			if (init?.method === "HEAD") return new Response(null, { status: 503 });
+			throw Object.assign(new Error("socket closed"), { code: "ECONNRESET" });
+		});
+		const error = await sireUpload(
+			{
+				kind: "importarPropuestaCp",
+				codLibro: COD_LIBRO.rvie,
+				perTributario: "202404",
+				filename: "synthetic.zip",
+				data: Buffer.from("abcd"),
+				maxAttempts: 1,
+				retryDelayMs: 0,
+				uploadTimeoutMs: 5000,
+			},
+			creds,
+		).catch((err: unknown) => err);
+		expect(error).toBeInstanceOf(TusUnknownOutcomeError);
+		const unknown = error as TusUnknownOutcomeError;
+		expect(unknown.ticket).toBe("2024010000001234");
+		expect(unknown.uploadRef).toMatch(/^[0-9a-f]{12}$/);
+		expect(unknown.uploadedBytes).toBe(0);
+		expect(unknown.totalBytes).toBe(4);
+		const serialized = JSON.stringify({
+			message: unknown.message,
+			uploadRef: unknown.uploadRef,
+			ticket: unknown.ticket,
+			uploadedBytes: unknown.uploadedBytes,
+			totalBytes: unknown.totalBytes,
+		});
+		expect(serialized).not.toContain("synthetic-token");
+		expect(serialized).not.toContain("api-sire.sunat.gob.pe");
 	});
 });
