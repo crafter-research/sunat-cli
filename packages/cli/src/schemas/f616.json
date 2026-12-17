@@ -1,6 +1,6 @@
 {
 	"command": "f616 declare",
-	"description": "File Formulario Virtual 616 monthly tax declaration for 4ta categoria workers",
+	"description": "Validate a Formulario Virtual 616 monthly declaration for 4ta categoria workers locally. This CLI cannot file F616 online yet: the taxpayer files it in the SUNAT portal.",
 	"fields": {
 		"periodo": {
 			"type": "string",
@@ -21,12 +21,12 @@
 		},
 		"telefono": {
 			"type": "string",
-			"required": false,
+			"required": true,
 			"description": "Contact phone written into the form."
 		},
 		"profesion": {
 			"type": "string",
-			"required": false,
+			"required": true,
 			"description": "Profession selected in the form."
 		}
 	},

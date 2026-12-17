@@ -25,8 +25,8 @@ submission downloads its XML and PDF to `~/Downloads/sunat-rhe` by default;
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | periodo | string | yes | - | YYYY-MM tax period |
-| telefono | string | no | - | Información General requires it before the other tabs unlock |
-| profesion | string | no | INGENIERO | From SUNAT's catalog (`f616 oficios`) |
+| telefono | string | yes | - | Información General requires it before the other tabs unlock |
+| profesion | string | yes | - | From SUNAT's catalog (`f616 oficios`) |
 | ingresoPEN | number | no | - | **Declared in the schema, ignored by the code.** SUNAT computes from the registered rows |
 | retenciones | number | no | - | Same: ignored |
 

@@ -95,6 +95,47 @@ describe("tusCreate", () => {
 			/missing Location header/,
 		);
 	});
+
+	for (const [label, endpoint, location] of [
+		["a non-HTTPS upload URL", "https://api-sire.sunat.gob.pe/v1/u", "http://api-sire.sunat.gob.pe/v1/u/1"],
+		["a different host", "https://api-sire.sunat.gob.pe/v1/u", "https://attacker.test/v1/u/1"],
+		["a different port", "https://api-sire.sunat.gob.pe/v1/u", "https://api-sire.sunat.gob.pe:8443/v1/u/1"],
+		["a non-HTTPS endpoint", "http://api-sire.sunat.gob.pe/v1/u", "/v1/u/1"],
+	] as const) {
+		test(`rejects ${label} before any credentialed request`, async () => {
+			const requests: RequestInit[] = [];
+			mockFetch(async (_url, init) => {
+				requests.push(init ?? {});
+				return new Response(null, { status: 201, headers: { Location: location } });
+			});
+			await expect(tusCreate({ endpoint, uploadLength: 1, metadata: {}, bearerToken: "tk" })).rejects.toThrow(
+				/origin|HTTPS/,
+			);
+			expect(requests).toHaveLength(1);
+		});
+	}
+
+	test("refuses to follow redirects on every credentialed request", async () => {
+		const seen: (RequestRedirect | undefined)[] = [];
+		let patches = 0;
+		mockFetch(async (_url, init) => {
+			seen.push(init?.redirect);
+			if (init?.method === "POST") return new Response(null, { status: 201, headers: { Location: "/u" } });
+			if (init?.method === "HEAD")
+				return new Response(null, { headers: { "Upload-Offset": "0", "Upload-Length": "1" } });
+			if (++patches === 1) return new Response(null, { status: 503 });
+			return new Response(null, { status: 204, headers: { "Upload-Offset": "1" } });
+		});
+		const result = await tusUpload({
+			endpoint: "https://api-sire.sunat.gob.pe/v1/u",
+			data: Buffer.from("a"),
+			metadata: {},
+			bearerToken: "tk",
+			retryDelayMs: 0,
+		});
+		expect(result.bytesSent).toBe(1);
+		expect(seen).toEqual(["error", "error", "error", "error"]);
+	});
 });
 
 describe("tusHead", () => {

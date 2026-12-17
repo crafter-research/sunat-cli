@@ -64,6 +64,26 @@ If you hit something that's not documented here, open an issue.
 
 ### Padrón RUC
 
+- **Optional SQLite index** — run `sunat-cli padron index` after `padron sync`.
+  `ruc` and `batch` use the index automatically; absent, stale, corrupt or
+  incompatible indexes fall back to the existing TXT scan. `padron status`
+  reports index presence and bytes (presence alone does not imply freshness).
+- The index keeps the TXT and needs additional disk space. Builds stream latin1
+  input into a single transaction and atomically replace the previous database
+  only on success. Sync invalidates the index before replacing the TXT; rebuild
+  explicitly after syncing. Interrupted builds can leave uniquely named `.tmp`
+  files in the cache; these are never used for lookup and may be removed.
+- Schema version and TXT identity (device, inode, size, nanosecond modification
+  and change times) must match. External edits invalidate the index. Schema
+  changes require rebuilding; no automatic migrations or background rebuilds.
+- Offline synthetic fixtures verify parity, leading-zero RUCs, accents, malformed
+  rows, missing results, duplicate RUCs and invalidation. The offline benchmark
+  (`bun packages/cli/scripts/bench-padron-index.ts`) accepts `PADRON_BENCH_ROWS`
+  and `PADRON_BENCH_NAME_PADDING` to vary fixture size with bounded generation
+  memory. Synthetic measurements use a warm OS cache; full SUNAT dataset build
+  time, disk requirements and the 1000-RUC <50ms goal still need representative
+  measurement.
+
 - ✅ **Local padrón download + lookup** — verified end-to-end (PR #3 smoke test).
 - ⚠️ **`padron ruc-online` via SUNAT portal** (PR #8) — agent-browser drives `e-consultaruc.sunat.gob.pe` (bypasses the `numRnd` + reCAPTCHA gate that broke direct fetch). Pure parser unit-tested with 7 fixture cases. Live scraping untested in CI (no Chrome) — verify post-merge by running `sunat padron ruc-online 20131312955`. **For batch use always prefer local padrón** (`padron ruc/batch`) — `ruc-online` is ~5-10s per RUC.
 
@@ -224,6 +244,16 @@ These surfaces still need browser bootstrap, but RHE no longer fills identity an
 - **Audit log under `~/.sunat/audit/`:** compacted into owner-only monthly archives after six months. Use `sunat-cli audit prune` for an explicit retention policy.
 - **No remote telemetry** — by design. Everything stays on disk.
 - **`cpe doctor` stale-pending check** — alerts when audit has `pending` entries >1h old. Cleanup is manual (user decides whether to retry, void, or just delete).
+
+### MCP server (`sunat-cli mcp`)
+
+- **Read and preview only, by design.** No tool can issue an RHE, file an F616, emit a CPE, or run any SIRE, GRE, resumen or baja write. Tools in front of a mutating command pin it to `--dry-run`, `--preview-only` or `preview`. Live writes stay on the CLI.
+- **Curated, not complete.** 18 tools cover lookups, session status, schemas, the manual, declaraciones, Buzón, F616 and renta reads, and the three validators. SIRE, GRE, `declaraciones constancia`, `padron sync` and the CPE profile commands have no tool yet.
+- **stdio only.** No HTTP transport, so no remote or hosted use. The server is meant to run on the taxpayer's own machine, next to their keychain and browser.
+- **No credential entry.** `sunat_login` fails with the CLI's missing-credentials error until the clave SOL is in the keychain or the environment. First-time setup needs a terminal.
+- **Tool results leave the machine through the client.** The MCP client forwards results to its model provider. That is outside this CLI's "SUNAT endpoints only" guarantee, which still holds for what the CLI itself sends.
+- **One call at a time.** Calls are serialized because browser-driven commands share one agent-browser session. A slow browser tool blocks the ones queued behind it, with a five-minute cap per browser call.
+- **Verified offline only.** The e2e test drives the server with a real MCP client against tools that never reach SUNAT. The browser-backed tools run the same commands the CLI tests cover but have not been exercised through MCP against a live session.
 
 ### Security
 
