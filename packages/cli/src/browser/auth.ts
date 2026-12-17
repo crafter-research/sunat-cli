@@ -91,10 +91,10 @@ export async function loginNuevaPlataforma(creds: Credentials): Promise<void> {
 	await browser.fill(passRef, creds.password);
 
 	// Auto-solve reCAPTCHA via mouse coordinates
-	console.log("  Solving reCAPTCHA...");
+	console.error("  Solving reCAPTCHA...");
 	const solved = await solveReCaptcha();
 	if (!solved) {
-		console.log("  reCAPTCHA not found — solve manually in browser window");
+		console.error("  reCAPTCHA not found — solve manually in browser window");
 	}
 	await browser.sleep(2000);
 
@@ -110,7 +110,7 @@ export async function loginNuevaPlataforma(creds: Credentials): Promise<void> {
 	}
 
 	// Fallback: wait for manual login
-	console.log("  Auto-login may have failed. Check the browser window...");
+	console.error("  Auto-login may have failed. Check the browser window...");
 	for (let i = 0; i < 60; i++) {
 		await browser.sleep(2000);
 		try {

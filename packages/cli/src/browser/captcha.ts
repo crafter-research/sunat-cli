@@ -23,7 +23,7 @@ export async function solveReCaptcha(): Promise<boolean> {
 		return false;
 	}
 
-	console.log(`  reCAPTCHA at (${x}, ${y})`);
+	console.error(`  reCAPTCHA at (${x}, ${y})`);
 	await browser.mouseMove(x, y);
 	await browser.sleep(500);
 	await browser.mouseDown();
